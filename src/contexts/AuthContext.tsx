@@ -14,16 +14,12 @@ import {
   subscribeToAuth,
 } from './authStore'
 import {
-  exchangeOAuthCode,
   login as loginService,
   logout as logoutService,
+  register as registerService,
   restoreSession,
 } from '../services/authService'
-import type {
-  LoginCredentials,
-  OAuthProvider,
-  UserRole,
-} from '../types/auth'
+import type { LoginCredentials, RegisterPayload } from '../types/auth'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const snapshot = useSyncExternalStore(
@@ -34,7 +30,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let isCurrent = true
-    setAuthLoading()
 
     void restoreSession()
       .then((session) => {
@@ -44,7 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => {
         if (isCurrent) {
-          setAuthFailure('Không thể khôi phục phiên. Vui lòng đăng nhập lại.')
+          setAuthFailure('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
         }
       })
 
@@ -53,40 +48,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const signIn = useCallback(
-    async (credentials: LoginCredentials, mockRole: UserRole) => {
-      setAuthLoading()
-      try {
-        const session = await loginService(credentials, mockRole)
-        setAuthSession(session)
-      } catch (error) {
-        setAuthSession(null)
-        throw error
-      }
-    },
-    [],
-  )
+  const signIn = useCallback(async (credentials: LoginCredentials) => {
+    setAuthLoading()
+    try {
+      const session = await loginService(credentials)
+      setAuthSession(session)
+    } catch (error) {
+      setAuthSession(null)
+      throw error
+    }
+  }, [])
 
   const signOut = useCallback(async () => {
+    const refreshToken = getAuthSnapshot().session?.refreshToken
     try {
-      await logoutService()
+      await logoutService(refreshToken)
     } finally {
       setAuthSession(null)
     }
   }, [])
 
-  const completeOAuth = useCallback(
-    async (provider: OAuthProvider, code: string, codeVerifier: string) => {
-      setAuthLoading()
-      try {
-        const session = await exchangeOAuthCode(provider, code, codeVerifier)
-        setAuthSession(session)
-      } catch (error) {
-        setAuthSession(null)
-        throw error
-      }
+  const register = useCallback(
+    async (payload: RegisterPayload) => {
+      await registerService(payload)
+      await signIn({ username: payload.username, password: payload.password })
     },
-    [],
+    [signIn],
   )
 
   const value = useMemo<AuthContextValue>(
@@ -96,9 +83,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       error: snapshot.error,
       signIn,
       signOut,
-      completeOAuth,
+      register,
     }),
-    [completeOAuth, signIn, signOut, snapshot],
+    [register, signIn, signOut, snapshot],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

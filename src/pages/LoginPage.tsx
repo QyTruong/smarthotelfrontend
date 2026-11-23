@@ -11,17 +11,8 @@ import {
 } from 'react-bootstrap'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/useAuth'
-import {
-  isOAuthProviderConfigured,
-  beginOAuth,
-} from '../services/oauthService'
-import { getSafeReturnPath, roleHomePaths, roleLabels } from '../utils/accessControl'
-import {
-  isUserRole,
-  USER_ROLES,
-  type OAuthProvider,
-  type UserRole,
-} from '../types/auth'
+import { getApiErrorMessage } from '../services/apiError'
+import { getSafeReturnPath, roleHomePaths } from '../utils/accessControl'
 
 interface LoginLocationState {
   from?: {
@@ -35,9 +26,8 @@ export default function LoginPage() {
   const { status, session, signIn } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
-  const [email, setEmail] = useState('')
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [mockRole, setMockRole] = useState<UserRole>('GUEST')
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -85,23 +75,12 @@ export default function LoginPage() {
 
     setIsSubmitting(true)
     try {
-      await signIn({ email: email.trim(), password }, mockRole)
+      await signIn({ username: username.trim(), password })
       setPassword('')
-    } catch {
-      setError('Không thể đăng nhập. Vui lòng kiểm tra thông tin và thử lại.')
+    } catch (cause) {
+      setError(getApiErrorMessage(cause, 'Không thể đăng nhập.'))
     } finally {
       setIsSubmitting(false)
-    }
-  }
-
-  async function handleOAuth(provider: OAuthProvider) {
-    setError(null)
-    try {
-      await beginOAuth(provider)
-    } catch {
-      setError(
-        'Không thể bắt đầu đăng nhập qua nhà cung cấp này. Vui lòng thử lại.',
-      )
     }
   }
 
@@ -125,21 +104,21 @@ export default function LoginPage() {
               )}
 
               <Form onSubmit={(event) => void handleSubmit(event)}>
-                <Form.Group className="mb-3" controlId="login-email">
-                  <Form.Label>Email</Form.Label>
+                <Form.Group className="mb-3" controlId="login-username">
+                  <Form.Label>Tên đăng nhập</Form.Label>
                   <Form.Control
-                    type="email"
-                    name="email"
+                    type="text"
+                    name="username"
                     autoComplete="username"
-                    placeholder="ten@vidu.com"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="ten_dang_nhap"
+                    value={username}
+                    onChange={(event) => setUsername(event.target.value)}
                     required
                     disabled={isSubmitting}
                   />
                 </Form.Group>
 
-                <Form.Group className="mb-3" controlId="login-password">
+                <Form.Group className="mb-4" controlId="login-password">
                   <Form.Label>Mật khẩu</Form.Label>
                   <Form.Control
                     type="password"
@@ -152,37 +131,7 @@ export default function LoginPage() {
                   />
                 </Form.Group>
 
-                {import.meta.env.DEV && (
-                  <Form.Group className="mb-4" controlId="mock-role">
-                    <Form.Label>Vai trò mô phỏng (chỉ môi trường dev)</Form.Label>
-                    <Form.Select
-                      value={mockRole}
-                      onChange={(event) => {
-                        const selectedRole = event.target.value
-                        if (isUserRole(selectedRole)) {
-                          setMockRole(selectedRole)
-                        }
-                      }}
-                      disabled={isSubmitting}
-                    >
-                      {USER_ROLES.map((role) => (
-                        <option value={role} key={role}>
-                          {roleLabels[role]}
-                        </option>
-                      ))}
-                    </Form.Select>
-                    <Form.Text>
-                      Không dùng lựa chọn này để phân quyền trong môi trường
-                      thật.
-                    </Form.Text>
-                  </Form.Group>
-                )}
-
-                <Button
-                  type="submit"
-                  className="w-100"
-                  disabled={isSubmitting}
-                >
+                <Button type="submit" className="w-100" disabled={isSubmitting}>
                   {isSubmitting ? (
                     <>
                       <Spinner
@@ -205,31 +154,10 @@ export default function LoginPage() {
                 <hr className="flex-grow-1" />
               </div>
 
-              <div className="d-grid gap-2">
-                <Button
-                  variant="outline-secondary"
-                  onClick={() => void handleOAuth('google')}
-                  disabled={
-                    isSubmitting || !isOAuthProviderConfigured('google')
-                  }
-                >
-                  Tiếp tục với Google
-                </Button>
-                <Button
-                  variant="outline-secondary"
-                  onClick={() => void handleOAuth('facebook')}
-                  disabled={
-                    isSubmitting || !isOAuthProviderConfigured('facebook')
-                  }
-                >
-                  Tiếp tục với Facebook
-                </Button>
-              </div>
-              <p className="small text-body-secondary mt-3 mb-0">
-                Social login cần cấu hình client ID trong biến môi trường. Đăng
-                nhập hiện đang dùng dữ liệu mock.
+              <p className="text-center mb-3">
+                Chưa có tài khoản? <Link to="/register">Đăng ký ngay</Link>
               </p>
-              <div className="text-center mt-4">
+              <div className="text-center">
                 <Link to="/">Quay lại trang chủ</Link>
               </div>
             </Card.Body>

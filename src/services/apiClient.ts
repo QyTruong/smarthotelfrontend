@@ -1,13 +1,5 @@
-import axios, {
-  AxiosError,
-  type AxiosAdapter,
-  type InternalAxiosRequestConfig,
-} from 'axios'
-import {
-  getAuthSnapshot,
-  setAuthSession,
-} from '../contexts/authStore'
-import { refreshSession } from './authService'
+import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
+import { getAuthSnapshot, setAuthSession } from '../contexts/authStore'
 
 declare module 'axios' {
   interface InternalAxiosRequestConfig {
@@ -15,22 +7,36 @@ declare module 'axios' {
   }
 }
 
-const offlineAdapter: AxiosAdapter = async (config) => {
-  throw new AxiosError(
-    'HTTP requests are disabled while the frontend uses mock services.',
-    AxiosError.ERR_NOT_SUPPORT,
-    config,
-  )
-}
+const baseURL = import.meta.env.VITE_API_BASE_URL || '/api'
 
 export const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL,
-  withCredentials: true,
-  adapter: offlineAdapter,
+  baseURL,
+  headers: {
+    'Content-Type': 'application/json',
+  },
 })
 
-let refreshInFlight: Promise<Awaited<ReturnType<typeof refreshSession>>> | null =
-  null
+let refreshInFlight: Promise<string> | null = null
+
+async function requestNewAccessToken(): Promise<string> {
+  const session = getAuthSnapshot().session
+  if (!session?.refreshToken) {
+    throw new Error('Không có refresh token.')
+  }
+
+  const { data } = await axios.post<{ access: string }>(
+    `${baseURL}/auth/refresh/`,
+    { refresh: session.refreshToken },
+    { headers: { 'Content-Type': 'application/json' } },
+  )
+
+  const current = getAuthSnapshot().session
+  if (current) {
+    setAuthSession({ ...current, accessToken: data.access })
+  }
+
+  return data.access
+}
 
 apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   const accessToken = getAuthSnapshot().session?.accessToken
@@ -45,32 +51,31 @@ apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     const config = error.config
+    const url = config?.url ?? ''
+    const isRefreshCall = url.includes('/auth/refresh/')
+    const isAuthCall =
+      url.includes('/auth/login/') || url.includes('/register/')
+
     if (
       error.response?.status !== 401 ||
       !config ||
-      config.url?.startsWith('/api/v1/auth/') ||
+      isRefreshCall ||
+      isAuthCall ||
       config.authRetryAttempted
     ) {
-      if (error.response?.status === 401 && config?.authRetryAttempted) {
+      if (error.response?.status === 401 && !isRefreshCall && !isAuthCall) {
         setAuthSession(null)
       }
       return Promise.reject(error)
     }
 
     config.authRetryAttempted = true
-    refreshInFlight ??= refreshSession().finally(() => {
+    refreshInFlight ??= requestNewAccessToken().finally(() => {
       refreshInFlight = null
     })
 
     try {
-      const session = await refreshInFlight
-      setAuthSession(session)
-
-      const method = config.method?.toUpperCase()
-      if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
-        return Promise.reject(error)
-      }
-
+      await refreshInFlight
       return await apiClient.request(config)
     } catch {
       setAuthSession(null)

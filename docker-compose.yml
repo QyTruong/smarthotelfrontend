@@ -1,0 +1,16 @@
+
+services:
+  frontend:
+    image: node:22-bookworm
+    container_name: smarthotel_frontend
+    working_dir: /app
+    volumes:
+      - .:/app
+      - frontend_node_modules:/app/node_modules
+    ports:
+      - "5173:5173"
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+
+volumes:
+  frontend_node_modules:
+

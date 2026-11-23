@@ -7,42 +7,39 @@ export interface NavigationItem {
 }
 
 export const navigationItems: readonly NavigationItem[] = [
-  { label: 'Đặt phòng', path: '/bookings/new', roles: ['GUEST'] },
-  { label: 'Booking của tôi', path: '/bookings', roles: ['GUEST'] },
+  { label: 'Đặt phòng', path: '/bookings/new', roles: ['CUSTOMER'] },
+  { label: 'Booking của tôi', path: '/bookings', roles: ['CUSTOMER'] },
   {
     label: 'Quản lý booking',
     path: '/reception/bookings',
-    roles: ['RECEPTIONIST'],
+    roles: ['RECEPTIONIST', 'MANAGER'],
   },
   {
-    label: 'Phòng cần dọn',
+    label: 'Trạng thái phòng',
     path: '/housekeeping/rooms',
-    roles: ['HOUSEKEEPING'],
+    roles: ['HOUSEKEEPER', 'MANAGER'],
   },
   {
     label: 'Báo cáo doanh thu',
     path: '/accounting/reports',
-    roles: ['ACCOUNTING'],
-  },
-  {
-    label: 'Hóa đơn',
-    path: '/accounting/invoices',
-    roles: ['ACCOUNTING'],
+    roles: ['ACCOUNTANT', 'MANAGER'],
   },
 ]
 
 export const roleLabels: Record<UserRole, string> = {
-  GUEST: 'Khách hàng',
+  CUSTOMER: 'Khách hàng',
   RECEPTIONIST: 'Lễ tân',
-  HOUSEKEEPING: 'Buồng phòng',
-  ACCOUNTING: 'Kế toán',
+  HOUSEKEEPER: 'Buồng phòng',
+  ACCOUNTANT: 'Kế toán',
+  MANAGER: 'Quản lý',
 }
 
 export const roleHomePaths: Record<UserRole, string> = {
-  GUEST: '/bookings',
+  CUSTOMER: '/bookings',
   RECEPTIONIST: '/reception/bookings',
-  HOUSEKEEPING: '/housekeeping/rooms',
-  ACCOUNTING: '/accounting/reports',
+  HOUSEKEEPER: '/housekeeping/rooms',
+  ACCOUNTANT: '/accounting/reports',
+  MANAGER: '/reception/bookings',
 }
 
 export function isAllowedRole(
@@ -58,7 +55,7 @@ export function getSafeReturnPath(value: unknown): string | null {
     !value.startsWith('/') ||
     value.startsWith('//') ||
     value.startsWith('/login') ||
-    value.startsWith('/auth/callback')
+    value.startsWith('/register')
   ) {
     return null
   }

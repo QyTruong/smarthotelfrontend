@@ -1,86 +1,92 @@
-import { getAuthSnapshot } from '../contexts/authStore'
-import type {
-  AuthSession,
-  LoginCredentials,
-  OAuthProvider,
-  UserRole,
+import { apiClient } from './apiClient'
+import { getAuthSnapshot, setAuthSession } from '../contexts/authStore'
+import {
+  isUserRole,
+  type AuthSession,
+  type AuthUser,
+  type LoginCredentials,
+  type LoginResponse,
+  type ProfileResponse,
+  type RegisterPayload,
 } from '../types/auth'
 
-const MOCK_DELAY_MS = 500
+function toAuthUser(profile: ProfileResponse): AuthUser {
+  if (!isUserRole(profile.role)) {
+    throw new Error('Tài khoản có vai trò không hợp lệ.')
+  }
 
-function delay(): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, MOCK_DELAY_MS))
+  return {
+    id: profile.id,
+    username: profile.username,
+    email: profile.email,
+    role: profile.role,
+    phone_number: profile.phone_number,
+    avatar: profile.avatar,
+  }
+}
+
+export async function getProfile(): Promise<AuthUser> {
+  const { data } = await apiClient.get<ProfileResponse>('/users/me/')
+  return toAuthUser(data)
 }
 
 export async function login(
   credentials: LoginCredentials,
-  mockRole: UserRole = 'GUEST',
 ): Promise<AuthSession> {
-  // TODO: POST /api/v1/auth/login - Payload: credentials
-  if (!import.meta.env.DEV) {
-    throw new Error('Authentication mock is available in development only')
-  }
-  await delay()
+  const { data } = await apiClient.post<LoginResponse>(
+    '/auth/login/',
+    credentials,
+  )
 
-  return Promise.resolve({
-    accessToken: 'mock_access_token',
+  if (!isUserRole(data.role)) {
+    throw new Error('Tài khoản có vai trò không hợp lệ.')
+  }
+
+  const session: AuthSession = {
+    accessToken: data.access,
+    refreshToken: data.refresh,
     user: {
-      id: `mock-${credentials.email.toLowerCase()}`,
-      email: credentials.email,
-      role: import.meta.env.DEV ? mockRole : 'GUEST',
+      id: 0,
+      username: data.username,
+      email: data.email,
+      role: data.role,
+      phone_number: null,
+      avatar: data.avatar,
     },
-  })
+  }
+
+  setAuthSession(session)
+
+  try {
+    const user = await getProfile()
+    return { ...session, user }
+  } catch {
+    return session
+  }
 }
 
 export async function restoreSession(): Promise<AuthSession | null> {
-  // TODO: GET /api/v1/auth/me - Payload: {}
-  await delay()
-
-  return Promise.resolve(null)
-}
-
-export async function refreshSession(): Promise<AuthSession> {
-  // TODO: POST /api/v1/auth/refresh - Payload: {}
-  await delay()
-
-  const session = getAuthSnapshot().session
-  if (!session) {
-    throw new Error('No active session to refresh')
+  const current = getAuthSnapshot().session
+  if (!current) {
+    return null
   }
 
-  return Promise.resolve({
-    ...session,
-    accessToken: 'mock_refreshed_access_token',
-  })
+  const user = await getProfile()
+  return { ...current, user }
 }
 
-export async function logout(): Promise<void> {
-  // TODO: POST /api/v1/auth/logout - Payload: {}
-  await delay()
+export async function logout(refreshToken: string | undefined): Promise<void> {
+  if (!refreshToken) {
+    return
+  }
 
-  return Promise.resolve()
+  try {
+    await apiClient.post('/auth/logout/', { refresh: refreshToken })
+  } catch {
+    return
+  }
 }
 
-export async function exchangeOAuthCode(
-  provider: OAuthProvider,
-  code: string,
-  codeVerifier: string,
-): Promise<AuthSession> {
-  // TODO: POST /api/v1/auth/oauth/${provider}/callback - Payload: { code, codeVerifier }
-  if (!import.meta.env.DEV) {
-    throw new Error('OAuth callback mock is available in development only')
-  }
-  await delay()
-  if (!code || !codeVerifier) {
-    throw new Error('The OAuth callback is missing required credentials')
-  }
-
-  return Promise.resolve({
-    accessToken: `mock_${provider}_access_token`,
-    user: {
-      id: `mock-${provider}-user`,
-      email: `${provider}.user@smarthotel.local`,
-      role: 'GUEST',
-    },
-  })
+export async function register(payload: RegisterPayload): Promise<void> {
+  await apiClient.post('/register/', payload)
 }
